@@ -341,6 +341,15 @@ public class IoTDBWindowFunction3IT {
   }
 
   @Test
+  public void testPushDownFilterIntoWindowWithNullValues() {
+    tableResultSetEqualTest(
+        "SELECT seq, v, rn FROM (SELECT *, row_number() OVER (PARTITION BY device ORDER BY v NULLS FIRST, seq) as rn FROM readings) WHERE rn <= 4 ORDER BY rn",
+        new String[] {"seq", "v", "rn"},
+        new String[] {"2,null,1,", "3,null,2,", "4,null,3,", "6,-20.0,4,"},
+        DATABASE_NAME);
+  }
+
+  @Test
   public void testPushDownLimitIntoWindow() {
     String[] expectedHeader = new String[] {"time", "device", "value", "rn"};
     String[] retArray =
