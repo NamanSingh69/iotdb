@@ -1,0 +1,20 @@
+name: scratch
+on: create
+permissions: { contents: read }
+jobs:
+  t:
+    if: startsWith(github.ref_name, 'scratch-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { task: [red, green] } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 3 }
+      - uses: actions/setup-java@v5
+        with: { distribution: corretto, java-version: 17 }
+      - run: sudo sysctl -w net.core.somaxconn=65535
+      - name: SQL test
+        run: |
+          if [ ${{ matrix.task }} = red ]; then git checkout HEAD~2 -- iotdb-core/calc-commons/src/main; git status --short; fi
+          mvn clean verify -P with-integration-tests -DskipUTs -DDataNodeMaxHeapSize=1024 -pl integration-test -am -PTableSimpleIT -Dit.test=IoTDBWindowFunction3IT -Dfailsafe.failIfNoSpecifiedTests=false > /tmp/i.txt 2>&1 || true
+          grep -aE "WindowFunction3IT|testPush|xpected|BUILD" /tmp/i.txt | tail -30
