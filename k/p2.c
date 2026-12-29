@@ -580,6 +580,7 @@ static int zloop_reset_all_zones(struct zloop_device *zlo)
 static int zloop_finish_zone(struct zloop_device *zlo, unsigned int zone_no)
 {
 	struct zloop_zone *zone = &zlo->zones[zone_no];
+	loff_t size;
 	int ret = 0;
 
 	if (test_bit(ZLOOP_ZONE_CONV, &zone->flags))
@@ -592,10 +593,13 @@ static int zloop_finish_zone(struct zloop_device *zlo, unsigned int zone_no)
 		goto unlock;
 	}
 
-	if ((test_bit(ZLOOP_ZONE_SEQ_ERROR, &zone->flags) ||
-	     zone->cond != BLK_ZONE_COND_FULL) &&
-	    vfs_truncate(&zone->file->f_path,
-			 zlo->zone_capacity << SECTOR_SHIFT)) {
+	/*
+	 * Do not rely on the zone condition: the last write of a full zone may
+	 * have failed.
+	 */
+	size = zlo->zone_capacity << SECTOR_SHIFT;
+	if (i_size_read(file_inode(zone->file)) != size &&
+	    vfs_truncate(&zone->file->f_path, size)) {
 		set_bit(ZLOOP_ZONE_SEQ_ERROR, &zone->flags);
 		ret = -EIO;
 		goto unlock;
@@ -604,7 +608,7 @@ static int zloop_finish_zone(struct zloop_device *zlo, unsigned int zone_no)
 	spin_lock(&zone->wp_lock);
 	zloop_set_zone_full(zlo, zone);
 	/* The zone condition is not cached, so the zone must stay full. */
-	zone->flushed_size = zlo->zone_capacity << SECTOR_SHIFT;
+	zone->flushed_size = size;
 	clear_bit(ZLOOP_ZONE_SEQ_ERROR, &zone->flags);
 	spin_unlock(&zone->wp_lock);
 
@@ -1697,7 +1701,7 @@ static int zloop_init_zone(struct zloop_device *zlo, struct zloop_options *opts,
 		if (ret)
 			goto out_fput;
 
-		/* Data that is already in the file is not in the write cache. */
+		/* Data already in the file is not in the write cache. */
 		zloop_record_flushed_size(zone);
 	}
 
