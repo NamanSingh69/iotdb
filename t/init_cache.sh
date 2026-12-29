@@ -1,8 +1,8 @@
 #!/bin/bash
 # Runs only as init of a throwaway user mode Linux guest. /tmp/img is a file on the guest's own tmpfs.
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t tmpfs -o size=500m tmp /tmp
-exec >/dev/console 2>&1
+mount -t tmpfs -o size=500m tmp /tmp
+exec 2>&1
 echo "== cache"; C=/dev/zloop-control
 truncate -s 200M /tmp/img; mkfs.ext4 -q -F /tmp/img; mkdir -p /tmp/ext /tmp/a /tmp/b; mount -o loop /tmp/img /tmp/ext
 sz() { stat -c %s $B/0/seq-00000$1; }
@@ -24,4 +24,4 @@ for c in "/tmp/a|,buffered_io" "/tmp/b|" "/tmp/ext|"; do
 	add; blkzone report /dev/zloop0 | sed 's/.*zcond: *\([0-9]*\)(\(..\)).*/\2/' | tr '\n' ' '; echo; echo "remove id=0" > $C
 done
 dmesg | grep -E "BUG|WARNING|KASAN|possible|failed to trunc" | sort | uniq -c | head
-echo "== end"; echo o > /proc/sysrq-trigger; sleep 5
+echo "== end"

@@ -10,24 +10,24 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: |
-          sudo apt-get update -q >/dev/null; sudo apt-get install -yq flex bison bc libelf-dev fio e2fsprogs util-linux >/dev/null
+          sudo apt-get update -q >/dev/null; sudo apt-get install -yq flex bison bc libelf-dev fio e2fsprogs util-linux qemu-system-x86 virtiofsd virtme-ng libssl-dev dwarves >/dev/null; sudo chmod 666 /dev/kvm; vng --version
           git clone -q --depth 1 -b for-next https://git.kernel.org/pub/scm/linux/kernel/git/axboe/linux.git linux
           git clone -q --depth 1 https://github.com/linux-blktests/blktests.git; make -s -C blktests >/dev/null 2>&1 || echo "blktests build incomplete"
           git -C blktests apply ../t/blktests-zbd-015.patch || true; ls blktests/tests/zbd | tr '\n' ' '
           for p in race errs; do gcc -O2 -pthread -o t/$p t/$p.c; done; chmod +x t/*.sh; git -C linux log --oneline -1
           cmp linux/drivers/block/zloop.c k/base.c && echo "base source is current"
       - run: |
-          cd linux; make -s ARCH=um defconfig
-          scripts/config -e SMP --set-val NR_CPUS 8 -e PREEMPT -e BLK_DEV -e BLK_DEV_ZONED -e BLK_DEV_ZONED_LOOP -e BLK_DEV_LOOP -e BLK_DEV_NULL_BLK -e CONFIGFS_FS -e DEBUG_FS -e DEBUG_KERNEL -e DEVTMPFS -e DEVTMPFS_MOUNT -e TMPFS -e TMPFS_XATTR -e EXT4_FS -e HOSTFS -e KASAN -e PROVE_LOCKING -e DEBUG_LIST -e DEBUG_ATOMIC_SLEEP -e MAGIC_SYSRQ -e IO_URING -e AIO -d WERROR
-          make -s ARCH=um olddefconfig; grep -E "CONFIG_(SMP|PREEMPT|KASAN|PROVE_LOCKING|DEBUG_ATOMIC_SLEEP|BLK_DEV_ZONED_LOOP|DEBUG_LIST)=" .config
+          cd linux; make -s defconfig; make -s kvm_guest.config
+          scripts/config -d DRM -d SOUND -d WLAN -d WIRELESS -d USB_SUPPORT -d ETHERNET -d NFS_FS -d NETFILTER -d MODULES -d DEBUG_INFO_BTF -e DEBUG_INFO_NONE -d WERROR -e VIRTIO_FS -e FUSE_FS -e NET_9P -e NET_9P_VIRTIO -e 9P_FS -e OVERLAY_FS -e VIRTIO_CONSOLE -e VIRTIO_PCI -e SCSI_VIRTIO -e PREEMPT -e BLK_DEV_ZONED -e BLK_DEV_ZONED_LOOP -e BLK_DEV_LOOP -e BLK_DEV_NULL_BLK -e CONFIGFS_FS -e DEBUG_FS -e DEBUG_KERNEL -e DEVTMPFS -e DEVTMPFS_MOUNT -e TMPFS -e TMPFS_XATTR -e EXT4_FS -e KASAN -e PROVE_LOCKING -e DEBUG_LIST -e DEBUG_ATOMIC_SLEEP
+          make -s olddefconfig; grep -E "CONFIG_(SMP|PREEMPT|KASAN|PROVE_LOCKING|DEBUG_ATOMIC_SLEEP|BLK_DEV_ZONED_LOOP|DEBUG_LIST|VIRTIO_FS|9P_FS)=" .config
           for v in base v1 damien limit base-delay damien-delay limit-delay; do
-            cp ../k/$v.c drivers/block/zloop.c; make -s ARCH=um -j$(nproc) 2>&1 | grep -E "error|zloop.*warning" | head; cp linux ../uml-$v
-          done; ls -la ../uml-*
-          for v in v1 damien limit; do cp ../k/$v.c drivers/block/zloop.c; echo "$v W=1:"; make -s ARCH=um W=1 drivers/block/zloop.o 2>&1 | grep zloop | head -5; done
+            cp ../k/$v.c drivers/block/zloop.c; make -s -j$(nproc) bzImage 2>&1 | grep -E "error|zloop.*warning" | head; cp arch/x86/boot/bzImage ../bz-$v
+          done; ls -la ../bz-*
+          for v in v1 damien limit; do cp ../k/$v.c drivers/block/zloop.c; echo "$v W=1:"; make -s W=1 drivers/block/zloop.o 2>&1 | grep zloop | head -5; done
       - name: run
         if: always()
         run: |
-          r() { echo "######## $1 $2"; timeout -k 5 600 ./uml-$1 mem=2G seccomp=on ncpus=4 root=/dev/root rootfstype=hostfs rootflags=/ ro init=$PWD/t/$2 con=null con0=fd:0,fd:1 panic=5 quiet </dev/null 2>&1 | grep -avE "^\s*$" | tail -60; }
+          r() { echo "######## $1 $2"; timeout -k 5 900 script -qec "vng -r ./bz-$1 --user root --cpus 4 --memory 4G -- $PWD/t/$2" /dev/null </dev/null 2>&1 | tr -d '\r' | grep -avE "^\s*$" | tail -60; }
           for v in base v1 limit damien; do r $v init_cache.sh; r $v init_err.sh; done
           for v in base v1 damien limit base-delay damien-delay limit-delay; do r $v init_open.sh; done
           for v in base damien limit; do r $v init_zbd.sh; done

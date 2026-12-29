@@ -1,7 +1,7 @@
 #!/bin/bash
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin; H=${0%/*}
-mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t tmpfs -o size=500m tmp /tmp
-exec >/dev/console 2>&1
+mount -t tmpfs -o size=500m tmp /tmp
+exec 2>&1
 echo "== open $(nproc) processors"
 i=0
 for o in "max_open_zones=2" "max_open_zones=2,buffered_io" "max_open_zones=4" "max_open_zones=0"; do
@@ -13,4 +13,4 @@ for o in "max_open_zones=2" "max_open_zones=2,buffered_io" "max_open_zones=4" "m
 	echo "remove id=$i" > /dev/zloop-control; i=$((i+1))
 done
 dmesg | grep -vE "zloop: (Module|Added)" | sed 's/^\[[^]]*\] //; s/[0-9]\+/N/g' | sort | uniq -c | sort -rn | grep -iE "zloop|BUG|WARN|KASAN|possible|corrupt" | head -8
-echo "== end"; echo o > /proc/sysrq-trigger; sleep 5
+echo "== end"
