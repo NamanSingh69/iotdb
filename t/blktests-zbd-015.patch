@@ -1,0 +1,134 @@
+From 32a7387ad0aacd643b20afb7034b09290d8f874d Mon Sep 17 00:00:00 2001
+From: Naman Singh <namsingh419@gmail.com>
+Date: Sun, 27 Dec 2026 19:46:41 +0000
+Subject: [PATCH blktests] zbd/015: test the write cache discard of zloop
+
+zloop can emulate a power failure: with the discard_write_cache option, all
+data that was not flushed is dropped when the device is removed.
+
+Test this for zones that were never flushed, zones that were written again
+after a flush or reset, a full zone, a finished zone, and zones with data
+from before the option was used. Check the size of the zone files after
+removing the device.
+
+The test fails without the kernel patch "zloop: fix the emulation of a
+volatile write cache".
+---
+ tests/zbd/015     | 87 +++++++++++++++++++++++++++++++++++++++++++++++
+ tests/zbd/015.out | 10 ++++++
+ 2 files changed, 97 insertions(+)
+ create mode 100755 tests/zbd/015
+ create mode 100644 tests/zbd/015.out
+
+diff --git a/tests/zbd/015 b/tests/zbd/015
+new file mode 100755
+index 0000000..eab7235
+--- /dev/null
++++ b/tests/zbd/015
+@@ -0,0 +1,87 @@
++#!/bin/bash
++# SPDX-License-Identifier: GPL-3.0+
++# Copyright (C) 2026 Naman Singh
++#
++# Test that a zoned loop device with the discard_write_cache option drops all
++# the data that was not flushed when it is removed, and only that data. This is
++# a regression test for the kernel patch "zloop: fix the emulation of a volatile
++# write cache".
++
++. tests/zbd/rc
++
++DESCRIPTION="test zloop write cache discard"
++QUICK=1
++
++requires() {
++	# A built-in zloop driver does not show up in /sys/module.
++	[[ -c /dev/zloop-control ]] || _have_driver zloop
++	if ! grep -qs discard_write_cache /dev/zloop-control; then
++		SKIP_REASONS+=("zloop does not support discard_write_cache")
++	fi
++}
++
++cleanup_zloop() {
++	if [[ -b ${dev} ]]; then
++		echo "remove id=${id}" > /dev/zloop-control
++	fi
++}
++
++add_zloop() {
++	echo "add id=${id},capacity_mb=32,zone_size_mb=4,zone_capacity_mb=3,conv_zones=0,base_dir=${dir},buffered_io$1" \
++		> /dev/zloop-control || return 1
++	udevadm settle
++}
++
++# Write $2 blocks of 64 KiB to zone $1, starting at block $3 of the zone. Pass
++# further conversion options for dd in $4.
++write_zone() {
++	dd if=/dev/zero of="${dev}" bs=64K count="$2" seek=$(($1 * 64 + $3)) \
++		oflag=direct conv="notrunc$4" status=none
++}
++
++test() {
++	echo "Running ${TEST_NAME}"
++
++	local zone
++
++	# Not local, as cleanup_zloop() runs after test() has returned.
++	id=0
++	dir="${TMPDIR}/zloop"
++	while [[ -e /dev/zloop${id} ]]; do
++		((id++))
++	done
++	dev=/dev/zloop${id}
++	mkdir -p "${dir}/${id}"
++	_register_test_cleanup cleanup_zloop
++
++	# Zones 0 and 1 have data from before the option was used.
++	add_zloop "" || return 1
++	write_zone 0 1 0
++	write_zone 1 1 0
++	echo "remove id=${id}" > /dev/zloop-control
++
++	add_zloop ",discard_write_cache" || return 1
++
++	# These writes are all persisted by the flush at the end.
++	write_zone 2 1 0
++	write_zone 3 2 0
++	write_zone 4 1 0 ,fsync
++
++	# Nothing of this is flushed.
++	write_zone 2 1 1
++	blkzone reset -o $((3 * 8192)) -c 1 "${dev}"
++	write_zone 3 1 0
++	blkzone reset -o $((4 * 8192)) -c 1 "${dev}"
++	write_zone 4 2 0
++	write_zone 5 1 0
++	write_zone 6 48 0
++	blkzone finish -o $((7 * 8192)) -c 1 "${dev}"
++
++	echo "remove id=${id}" > /dev/zloop-control
++
++	for zone in {0..7}; do
++		echo "zone ${zone}: $(stat -c %s "${dir}/${id}/seq-00000${zone}") bytes"
++	done
++
++	echo "Test complete"
++}
+diff --git a/tests/zbd/015.out b/tests/zbd/015.out
+new file mode 100644
+index 0000000..6a24c83
+--- /dev/null
++++ b/tests/zbd/015.out
+@@ -0,0 +1,10 @@
++Running zbd/015
++zone 0: 65536 bytes
++zone 1: 65536 bytes
++zone 2: 65536 bytes
++zone 3: 0 bytes
++zone 4: 0 bytes
++zone 5: 0 bytes
++zone 6: 0 bytes
++zone 7: 0 bytes
++Test complete
+-- 
+2.43.0
+
