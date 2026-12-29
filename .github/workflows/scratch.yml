@@ -1,0 +1,36 @@
+name: scratch
+on: create
+permissions:
+  contents: read
+env:
+  MAVEN_ARGS: --batch-mode --no-transfer-progress
+jobs:
+  t:
+    if: startsWith(github.ref_name, 'scratch-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { task: [red, green, datanode, tableit] }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 3 }
+      - uses: actions/setup-java@v5
+        with: { distribution: corretto, java-version: 17 }
+      - run: sudo sysctl -w net.core.somaxconn=65535
+      - name: One test class, unit and SQL
+        if: matrix.task == 'red' || matrix.task == 'green'
+        run: |
+          if [ ${{ matrix.task }} = red ]; then git checkout HEAD~2 -- iotdb-core/calc-commons/src/main; fi
+          mvn install -DskipTests -pl iotdb-core/datanode -am > /tmp/b.txt 2>&1 || (grep -aE "ERROR|BUILD" /tmp/b.txt | head -40; exit 1)
+          mvn spotless:check -pl iotdb-core/datanode,iotdb-core/calc-commons,integration-test -P with-integration-tests 2>&1 | grep -aE 'BUILD|ERROR' | head -8
+          mvn surefire:test -pl iotdb-core/datanode -Dtest='TopKRankingOperatorTest' -Dsurefire.failIfNoSpecifiedTests=false > /tmp/u.txt 2>&1 || true
+          grep -aE "Tests run|ERROR|xpected|BUILD" /tmp/u.txt | head -30
+          mvn verify -P with-integration-tests -DskipUTs -DDataNodeMaxHeapSize=1024 -pl integration-test -am -PTableSimpleIT -Dit.test=IoTDBWindowFunction3IT -Dfailsafe.failIfNoSpecifiedTests=false > /tmp/i.txt 2>&1 || true
+          grep -aE "Tests run|ERROR|xpected|BUILD" /tmp/i.txt | head -30
+      - name: All datanode unit tests
+        if: matrix.task == 'datanode'
+        run: mvn clean integration-test -Dtest.port.closed=true -pl iotdb-core/datanode -am -DskipTests -Diotdb.test.only=true -DforkCount=2 > /tmp/a.txt 2>&1 || r=1; grep -aE "Tests run:.*(Fail|Err)|BUILD|<<<" /tmp/a.txt | grep -avE "Failures: 0, Errors: 0.*Time" | tail -30; exit ${r:-0}
+      - name: All table SQL tests
+        if: matrix.task == 'tableit'
+        run: mvn clean verify -P with-integration-tests -DskipUTs -DintegrationTest.forkCount=2 -DDataNodeMaxHeapSize=1024 -pl integration-test -am -PTableSimpleIT > /tmp/a.txt 2>&1 || r=1; grep -aE "Tests run:.*(Fail|Err)|BUILD|<<<" /tmp/a.txt | grep -avE "Failures: 0, Errors: 0.*Time" | tail -30; exit ${r:-0}
