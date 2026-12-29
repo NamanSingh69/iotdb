@@ -1,0 +1,21 @@
+name: scratch
+on: create
+permissions:
+  contents: read
+jobs:
+  fuzz:
+    if: startsWith(github.ref_name, 'scratch-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { seed: [1] }
+    steps:
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: scratch }
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - run: pip install -q apache-iotdb duckdb
+      - run: |
+          docker run -d --name db --network host apache/iotdb:2.0.12-standalone > /dev/null
+          python scratch/null.py || (docker logs db | tail -40; exit 1)
