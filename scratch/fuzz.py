@@ -8,7 +8,8 @@ R = random.Random(SEED)
 for _ in range(60):
     try:
         S = TableSession(TableSessionConfig(node_urls=["127.0.0.1:6667"], username="root", password="root")); break
-    except Exception as e: err = e; time.sleep(3)
+    except Exception as e:
+        import traceback; err = traceback.format_exc(); time.sleep(3)
 else: sys.exit(f"no server: {err}")
 D = duckdb.connect()
 TYPES = dict(i="INT32", l="INT64", d="DOUBLE", b="BOOLEAN", s="STRING")

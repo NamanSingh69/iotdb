@@ -17,5 +17,5 @@ jobs:
         with: { python-version: '3.12' }
       - run: pip install -q apache-iotdb duckdb
       - run: |
-          docker run -d --name db -p 6667:6667 apache/iotdb:2.0.12-standalone > /dev/null
+          docker run -d --name db --network host apache/iotdb:2.0.12-standalone > /dev/null
           python scratch/fuzz.py ${{ matrix.seed }} 2500 || (docker logs db | tail -40; exit 1)
