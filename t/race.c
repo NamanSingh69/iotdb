@@ -16,7 +16,7 @@ static long rounds[64], eio[64];
 static int zop(unsigned long op, int z){struct blk_zone_range r={z*ZSECT,ZSECT};return ioctl(fd,op,&r);}
 static void *w(void *a){
 	int z=(long)a; void *b; unsigned s=z+1; time_t end=time(0)+secs;
-	posix_memalign(&b,4096,4096); memset(b,z,4096);
+	posix_memalign(&b,4096,4096); memset(b,z,4096); zop(BLKRESETZONE,z);
 	while(time(0)<end){
 		if(pwrite(fd,b,4096,z*ZSECT*512)<0) eio[z]++;
 		if(rand_r(&s)&1) zop(BLKCLOSEZONE,z);

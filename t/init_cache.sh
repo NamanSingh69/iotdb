@@ -13,7 +13,7 @@ z() { blkzone $1 -o $(($2*8192)) -l 8192 /dev/zloop0; }
 for c in "/tmp/a|,buffered_io" "/tmp/b|" "/tmp/ext|"; do
 	B=${c%|*}; O=${c#*|}; N="$B$O"; mkdir -p $B/0
 	add
-	wr 0 1 0; wr 6 1 0; wr 7 1 0; sync /dev/zloop0
+	wr 0 1 0; wr 6 1 0; wr 7 1 0; ${0%/*}/fl /dev/zloop0
 	wr 0 1 1; wr 1 1 0; wr 2 64 0
 	wr 3 1 0; z finish 3; z finish 4; wr 5 64 0; z finish 5
 	z reset 6; wr 6 2 0; z finish 7; z reset 7

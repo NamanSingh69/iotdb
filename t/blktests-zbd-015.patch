@@ -7,16 +7,17 @@ zloop can emulate a power failure: with the discard_write_cache option, all
 data that was not flushed is dropped when the device is removed.
 
 Test this for zones that were never flushed, zones that were written again
-after a flush or reset, a full zone, a finished zone, and zones with data
-from before the option was used. Check the size of the zone files after
+after a flush or reset, a full zone, and zones with data from before the
+option was used. A finished zone must stay full, as the zone condition is not
+cached. Check the size of the zone files after
 removing the device.
 
 The test fails without the kernel patch "zloop: fix the emulation of a
 volatile write cache".
 ---
- tests/zbd/015     | 87 +++++++++++++++++++++++++++++++++++++++++++++++
+tests/zbd/015     | 89 +++++++++++++++++++++++++++++++++++++++++++++++
  tests/zbd/015.out | 10 ++++++
- 2 files changed, 97 insertions(+)
+ 2 files changed, 99 insertions(+)
  create mode 100755 tests/zbd/015
  create mode 100644 tests/zbd/015.out
 
@@ -25,7 +26,7 @@ new file mode 100755
 index 0000000..eab7235
 --- /dev/null
 +++ b/tests/zbd/015
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,89 @@
 +#!/bin/bash
 +# SPDX-License-Identifier: GPL-3.0+
 +# Copyright (C) 2026 Naman Singh
@@ -103,6 +104,8 @@ index 0000000..eab7235
 +	write_zone 4 2 0
 +	write_zone 5 1 0
 +	write_zone 6 48 0
++
++	# The condition of a finished zone is not cached.
 +	blkzone finish -o $((7 * 8192)) -c 1 "${dev}"
 +
 +	echo "remove id=${id}" > /dev/zloop-control
@@ -127,7 +130,7 @@ index 0000000..6a24c83
 +zone 4: 0 bytes
 +zone 5: 0 bytes
 +zone 6: 0 bytes
-+zone 7: 0 bytes
++zone 7: 3145728 bytes
 +Test complete
 -- 
 2.43.0
