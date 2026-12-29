@@ -24,4 +24,6 @@ for c in "/tmp/a|,buffered_io" "/tmp/b|" "/tmp/ext|"; do
 	add; blkzone report /dev/zloop0 | sed 's/.*zcond: *\([0-9]*\)(\(..\)).*/\2/' | tr '\n' ' '; echo; echo "remove id=0" > $C
 done
 dmesg | grep -E "BUG|WARNING|KASAN|possible|failed to trunc" | sort | uniq -c | head
+echo "RESULT kernel log: $(dmesg | grep -ciE "BUG|WARNING:|KASAN|possible (recursive|circular)|INFO:|corrupt|inconsistent|stall|hung") warnings"
+dmesg | grep -iE "BUG|WARNING:|KASAN|possible (recursive|circular)|INFO:|corrupt|inconsistent|stall|hung" | head -20
 echo "== end"
