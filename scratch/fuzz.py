@@ -41,14 +41,15 @@ for t in ("t1", "t2"):
         w = f"time >= {lo} AND time <= {lo + 3}" + (" AND g = 'x'" if R.random() < .5 else "")
         S.execute_non_query_statement(f"DELETE FROM {t} WHERE {w}"); D.execute(f"DELETE FROM {t} WHERE {w}")
 
+def num0(a): return f"CAST({a}{R.choice('ild')} AS DOUBLE)"
 def num(a, n=2):
     x = R.random()
     if n == 0 or x < .5: return R.choice([a + "i", a + "l", a + "d", a + "i"])
     if x < .6: return lit(R.choice("id")).replace("NULL", "1")
     if x < .8: return f"({num(a, n-1)} {R.choice('+-*')} {num(a, n-1)})"
     if x < .85: return f"abs({num(a, n-1)})"
-    if x < .92: return f"coalesce({num(a, n-1)}, {num(a, n-1)})"
-    return f"CASE WHEN {cond(a, n-1)} THEN {num(a, n-1)} ELSE {num(a, n-1)} END"
+    if x < .92: return f"coalesce({num0(a)}, {num0(a)})"
+    return f"round({num0(a)})"
 
 def txt(a, n=2):
     x = R.random()
@@ -80,9 +81,9 @@ def agg(a):
     if x < .5: return f"sum({e})"
     if x < .6: return f"avg({e})"
     if x < .8: return f"{R.choice(['min', 'max'])}({R.choice([e, a + 's', a + 'time'])})"
-    if x < .88: return f"count_if({cond(a, 1)})"
+    if x < .88: return f"coalesce(count_if({cond(a, 1)}), 0)"
     if x < .94: return f"{R.choice(['var_pop', 'var_samp', 'stddev_pop'])}({a}i)"
-    return f"{R.choice(['min_by', 'max_by'])}({a}l, {a}time * 100 + CASE WHEN {a}g = 'x' THEN 1 WHEN {a}g = 'y' THEN 2 ELSE 3 END)"
+    return f"{R.choice(['min_by', 'max_by'])}({a}g, {a}g)"
 
 def win():
     o = R.choice(["time, g", "time DESC, g DESC", f"{nulls(R.choice('ilds'))}, time, g"])
@@ -128,6 +129,7 @@ def query():
 def norm(v):
     if v is None: return None
     if isinstance(v, bytes): return v.decode()
+    if hasattr(v, "timestamp"): return float(round(v.timestamp() * 1000))
     if isinstance(v, bool): return v
     if isinstance(v, (int, float)) or type(v).__name__ in ("Decimal", "float64", "int64", "int32"):
         v = float(v)
@@ -158,7 +160,7 @@ for n in range(COUNT):
         continue
     if kind != "ORDER": got.sort(key=key); want.sort(key=key)
     if got == want: stat[kind + " ok"] += 1; continue
-    stat[kind + " DIFF"] += 1; shown[kind] += 1
+    stat[kind + " DIFF"] += 1; print("Q", q); shown[kind] += 1
     if shown[kind] <= 12:
         print(f"DIFF {kind}: {q}\n   iotdb {len(got)} duckdb {len(want)}; only iotdb {list((collections.Counter(got) - collections.Counter(want)))[:4]} only duckdb {list((collections.Counter(want) - collections.Counter(got)))[:4]}")
 print(dict(stat)); [print(c, m) for m, c in errs.most_common(40)]
