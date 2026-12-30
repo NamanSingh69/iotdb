@@ -1,5 +1,5 @@
 name: scratch
-on: create
+on: [create, push]
 permissions:
   contents: read
 jobs:
